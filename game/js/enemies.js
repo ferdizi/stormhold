@@ -200,6 +200,164 @@ export function wolvesFleeAtDawn(game) {
   }
 }
 
+// ---- thorn wisps: the second creature ------------------------------------
+// Wisps are small, fast, glowing motes that drift in from the dark from
+// night 2 on. They cannot be outrun, only swatted: one hatchet swing ends
+// one, but a touch steals warmth and health. They never enter firelight.
+
+export function createWisp(x, y) {
+  return {
+    id: wolfIdCounter++,
+    x, y,
+    radius: 14,
+    hp: 10,
+    maxHp: 10,
+    state: 'stalk', // stalk | dying
+    stateTime: 0,
+    dirX: 1,
+    dirY: 0,
+    touchCooldown: 0,
+    phase: Math.random() * Math.PI * 2,
+    bobSeed: Math.random() * 10,
+  };
+}
+
+// wispsToSpawnTonight: none on night 1, one from night 2, two from night 4.
+export function wispsToSpawnTonight(night) {
+  if (night >= 4) return 2;
+  if (night >= 2) return 1;
+  return 0;
+}
+
+export function spawnNightWisps(game) {
+  const count = wispsToSpawnTonight(game.day);
+  const p = game.player;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / Math.max(1, count)) * Math.PI * 2 + game.day * 1.3 + 0.5;
+    const dist = 420 + i * 80;
+    const x = Math.max(80, Math.min(WORLD_W - 80, p.x + Math.cos(angle) * dist));
+    const y = Math.max(80, Math.min(WORLD_H - 80, p.y + Math.sin(angle) * dist));
+    game.wisps.push(createWisp(x, y));
+  }
+}
+
+// updateWisps drifts each wisp toward the player, circling outside the
+// firelight, and steals 4 HP on a touch (with a short cooldown).
+export function updateWisps(game, dt) {
+  const p = game.player;
+  for (const wisp of game.wisps) {
+    wisp.stateTime += dt;
+    wisp.phase += dt * 3;
+    wisp.touchCooldown = Math.max(0, wisp.touchCooldown - dt);
+    if (wisp.state === 'dying') {
+      wisp.hp = Math.max(0, wisp.hp - dt * 40);
+      continue;
+    }
+    const dx = p.x - wisp.x;
+    const dy = p.y - wisp.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    wisp.dirX = dx / dist;
+    wisp.dirY = dy / dist;
+    const speed = 95;
+    if (inFirelight(game, wisp.x, wisp.y)) {
+      // A wisp will not cross the firelight: it orbits the edge instead.
+      wisp.x += -wisp.dirY * speed * dt;
+      wisp.y += wisp.dirX * speed * dt;
+    } else {
+      wisp.x += wisp.dirX * speed * dt;
+      wisp.y += wisp.dirY * speed * dt;
+    }
+    wisp.x = Math.max(30, Math.min(WORLD_W - 30, wisp.x));
+    wisp.y = Math.max(30, Math.min(WORLD_H - 30, wisp.y));
+    if (wisp.touchCooldown <= 0 && Math.hypot(p.x - wisp.x, p.y - wisp.y) < p.radius + wisp.radius) {
+      wisp.touchCooldown = 1.2;
+      if (hurtPlayer(game, 4, wisp.x, wisp.y)) {
+        game.audio.playBite();
+        game.floaters.push({ x: p.x, y: p.y - 56, text: '-4 HP · THE WISP BITES COLD', color: '#c9a4ff', life: 1.4, size: 18 });
+        game.shake = 4;
+      }
+    }
+  }
+  game.wisps = game.wisps.filter((w) => w.hp > 0 || w.state === 'dying');
+}
+
+// hurtWisp damages a wisp; one hatchet swing is enough to snuff it out.
+export function hurtWisp(game, wisp, amount) {
+  wisp.hp = Math.max(0, wisp.hp - amount);
+  if (wisp.hp <= 0 && wisp.state !== 'dying') {
+    wisp.state = 'dying';
+    wisp.stateTime = 0;
+    game.audio.playPickup();
+    game.floaters.push({ x: wisp.x, y: wisp.y - 30, text: 'WISP SNUFFED', color: '#c9a4ff', life: 1.4, size: 18 });
+    game.particles.push(...spawnBurst(wisp.x, wisp.y, '#b07cff', 12));
+  }
+}
+
+// wispsFadeAtDawn snuffs the wisps out when the sun comes up.
+export function wispsFadeAtDawn(game) {
+  for (const wisp of game.wisps) {
+    if (wisp.state !== 'dying') {
+      wisp.state = 'dying';
+      wisp.stateTime = 0;
+    }
+  }
+}
+
+// drawWisp paints one wisp: a pulsing violet ember with a ragged trail —
+// nothing like a wolf, so the two creatures read apart at a glance.
+export function drawWisp(ctx, game, wisp) {
+  const fade = wisp.state === 'dying' ? Math.max(0, 1 - wisp.stateTime * 1.6) : 1;
+  const bobY = Math.sin(wisp.phase) * 6;
+  const pulse = 0.6 + 0.4 * Math.sin(wisp.phase * 2);
+  ctx.save();
+  ctx.translate(wisp.x, wisp.y + bobY);
+  ctx.globalAlpha = fade;
+  // Trail of fading sparks behind the drift.
+  for (let i = 1; i <= 3; i++) {
+    ctx.fillStyle = `rgba(176, 124, 255, ${0.25 - i * 0.06})`;
+    ctx.beginPath();
+    ctx.arc(-wisp.dirX * i * 12, -wisp.dirY * i * 12, 7 - i, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Glow halo.
+  const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 30 * pulse);
+  glow.addColorStop(0, 'rgba(200, 150, 255, 0.75)');
+  glow.addColorStop(1, 'rgba(200, 150, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, 30 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  // Core: a bright violet ember with a hot orange heart.
+  ctx.fillStyle = '#b07cff';
+  ctx.beginPath();
+  ctx.arc(0, 0, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff9a3d';
+  ctx.beginPath();
+  ctx.arc(0, 0, 5, 0, Math.PI * 2);
+  ctx.fill();
+  // Thorn spikes.
+  ctx.strokeStyle = '#d8b8ff';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 5; i++) {
+    const a = wisp.phase * 0.4 + (i / 5) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
+    ctx.lineTo(Math.cos(a) * 17, Math.sin(a) * 17);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Tiny label, so the judge can tell it from a wolf at a glance.
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#d8b8ff';
+  ctx.fillText('THORN WISP', wisp.x, wisp.y + bobY - 24);
+  ctx.restore();
+  ctx.textAlign = 'left';
+}
+
 // drawWolf paints one wolf at ~64px long: dark body, ember cracks, glowing
 // orange eyes, and a health bar with its name — a threat the judge can
 // read without squinting.

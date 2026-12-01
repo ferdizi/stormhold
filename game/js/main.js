@@ -5,7 +5,7 @@
 
 import { WORLD_W, WORLD_H, CAMP, generateWorld, inFirelight, drawValleyFloor, drawGrassTuft, drawPine, drawFallenPine, drawRock, drawBush, drawCampfire, drawTorch, drawWall, drawTrap, drawSignalFire } from './world.js';
 import { createPlayer, updatePlayer, drawPlayer, startDodgeRoll, startHatchetSwing, swingInProgress, SWING_TIME, SWING_REACH } from './player.js';
-import { spawnNightWolves, updateWolves, hurtWolf, wolvesFleeAtDawn, drawWolf, drawWolfHealthBars, spawnBurst } from './enemies.js';
+import { spawnNightWolves, updateWolves, hurtWolf, wolvesFleeAtDawn, drawWolf, drawWolfHealthBars, spawnBurst, spawnNightWisps, updateWisps, hurtWisp, wispsFadeAtDawn, drawWisp } from './enemies.js';
 import { RECIPES, craft, lightSignalFire } from './crafting.js';
 import { palettesForPhase, updateWeather, drawRain, drawLightningFlash, drawFog, drawDarkness, drawStars } from './weather.js';
 import { drawHUD, drawFloaters, drawTitleScreen, drawPausedScreen, drawEndScreen, objectiveText } from './hud.js';
@@ -37,6 +37,7 @@ export function createGame(canvas) {
     player: createPlayer(CAMP.x, CAMP.y + 60),
     structures: { fires: [], torches: [], walls: [], traps: [], signal: null },
     wolves: [],
+    wisps: [],
     particles: [],
     floaters: [],
     weather: {
@@ -158,6 +159,14 @@ function resolveHatchetSwing(game) {
       hitSomething = true;
     }
   }
+  for (const wisp of game.wisps) {
+    if (wisp.state === 'dying') continue;
+    const d = Math.hypot(wisp.x - p.x, wisp.y - p.y);
+    if (d < SWING_REACH + wisp.radius) {
+      hurtWisp(game, wisp, 15);
+      hitSomething = true;
+    }
+  }
   const target = nearestGatherable(game);
   if (target && (target.kind === 'pine' || target.kind === 'rock') && target.dist < SWING_REACH + 10) {
     if (target.kind === 'pine') chopPine(game, target.obj);
@@ -206,12 +215,14 @@ function updateClock(game, dt) {
     game.phase = 'night';
     game.phaseTime = 0;
     spawnNightWolves(game);
+    spawnNightWisps(game);
     game.audio.playHowl();
     game.banner = { text: objectiveText(game), t: 3 };
   } else if (game.phase === 'night' && game.phaseTime >= game.nightLen) {
     game.day++;
     game.stats.nightsSurvived++;
     wolvesFleeAtDawn(game);
+    wispsFadeAtDawn(game);
     for (const bush of game.world.bushes) bush.berries = 3;
     for (const tuft of game.world.grass) tuft.hasFiber = true;
     if (game.day > TOTAL_NIGHTS) {
@@ -378,6 +389,7 @@ function update(game, dt) {
   }
 
   updateWolves(game, dt);
+  updateWisps(game, dt);
   updateSurvival(game, dt);
   updateParticles(game, dt);
   updateFloaters(game, dt);
@@ -452,6 +464,7 @@ function draw(game) {
   }
   drawables.push({ y: game.player.y, draw: () => drawPlayer(ctx, game) });
   for (const wolf of game.wolves) drawables.push({ y: wolf.y, draw: () => drawWolf(ctx, game, wolf) });
+  for (const wisp of game.wisps) drawables.push({ y: wisp.y, draw: () => drawWisp(ctx, game, wisp) });
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.draw();
 

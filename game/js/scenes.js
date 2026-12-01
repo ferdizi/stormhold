@@ -5,7 +5,7 @@
 // These states are staged, never edited or composited afterwards.
 
 import { CAMP } from './world.js';
-import { createWolf } from './enemies.js';
+import { createWolf, createWisp } from './enemies.js';
 
 const SCENE_NAMES = ['cover', 'day', 'night', 'storm'];
 
@@ -20,6 +20,7 @@ export function sceneFromQuery() {
 
 function resetShotState(game) {
   game.wolves = [];
+  game.wisps = [];
   game.particles = [];
   game.floaters = [];
   game.structures = { fires: [], torches: [], walls: [], traps: [], signal: null };
@@ -75,6 +76,7 @@ function applyCover(game) {
   const stalker = createWolf(CAMP.x + 280, CAMP.y - 170, 2);
   stalker.state = 'stalk';
   game.wolves.push(stalker);
+  game.wisps.push(createWisp(CAMP.x + 200, CAMP.y - 230));
   game.floaters.push({ x: CAMP.x - 70, y: CAMP.y - 110, text: '+2 WOOD', color: '#ffd76a', life: 2, size: 22 });
   game.floaters.push({ x: CAMP.x + 280, y: CAMP.y - 100, text: 'CRITICAL!', color: '#ff9a3d', life: 2, size: 22 });
 }
@@ -152,6 +154,7 @@ function applyNight(game) {
   stalker.state = 'stalk';
   stalker.hp = 31;
   game.wolves.push(stalker);
+  game.wisps.push(createWisp(CAMP.x - 100, CAMP.y + 260));
   game.floaters.push({ x: CAMP.x - 280, y: CAMP.y - 40, text: '-9 HP', color: '#ff5a4d', life: 2, size: 24 });
 }
 
@@ -184,6 +187,7 @@ function applyStorm(game) {
   stalker.state = 'stalk';
   stalker.hp = 46;
   game.wolves.push(stalker);
+  game.wisps.push(createWisp(CAMP.x - 180, CAMP.y - 200));
   game.floaters.push({ x: CAMP.x - 220, y: CAMP.y + 130, text: '+2 EMBER SHARD', color: '#ff9a3d', life: 2, size: 20 });
 }
 
