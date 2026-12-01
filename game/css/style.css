@@ -1,0 +1,46 @@
+/* STORMHOLD — page chrome around the game canvas. The game itself draws
+   everything (world, HUD, menus) on the canvas, so this file only centers
+   the stage and keeps the page dark and quiet. */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #0b0e1a;
+  overflow: hidden;
+}
+
+#stage {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(1200px 700px at 50% 40%, #141a2e 0%, #0b0e1a 70%);
+}
+
+#game {
+  display: block;
+  width: min(100vw, 177.78vh);
+  height: min(100vh, 56.25vw);
+  background: #101623;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 170, 80, 0.12);
+  image-rendering: auto;
+  cursor: crosshair;
+}
+
+#fallback {
+  color: #f3e9d2;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  text-align: center;
+  max-width: 560px;
+  padding: 24px;
+}
+
+#fallback h1 {
+  letter-spacing: 0.35em;
+  font-size: 34px;
+  margin: 0 0 12px;
+  color: #ffb347;
+}
